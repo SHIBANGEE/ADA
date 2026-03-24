@@ -1,0 +1,44 @@
+{
+  "name": "@ada/root",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Assistant Digital Associate with Proactive Itinerary Intelligence",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "docker-compose up -d postgres redis && pnpm -r run dev",
+    "build": "pnpm -r run build",
+    "start": "pnpm -r run start",
+    "db:migrate": "pnpm --filter @ada/api db:migrate",
+    "db:seed": "pnpm --filter @ada/api db:seed",
+    "db:reset": "pnpm --filter @ada/api db:reset",
+    "test": "pnpm -r run test",
+    "lint": "pnpm -r run lint",
+    "format": "pnpm -r run format",
+    "type-check": "pnpm -r run type-check",
+    "clean": "pnpm -r run clean",
+    "postinstall": "husky install"
+  },
+  "devDependencies": {
+    "@types/node": "^20.10.0",
+    "husky": "^8.0.3",
+    "lint-staged": "^15.2.0",
+    "prettier": "^3.1.0",
+    "typescript": "^5.3.0"
+  },
+  "engines": {
+    "node": ">=20.0.0",
+    "pnpm": ">=8.0.0"
+  },
+  "packageManager": "pnpm@8.15.0",
+  "lint-staged": {
+    "*.{js,jsx,ts,tsx,json,css,md}": [
+      "prettier --write"
+    ],
+    "*.{js,jsx,ts,tsx}": [
+      "eslint --fix"
+    ]
+  }
+}

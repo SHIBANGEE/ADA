@@ -1,0 +1,242 @@
+version: '3.8'
+
+services:
+  # Infrastructure Services
+  postgres:
+    image: postgres:16
+    container_name: ada-postgr
+    environment:
+      POSTGRES_USER: ada_user
+      POSTGRES_PASSWORD: ada_password
+      POSTGRES_DB: ada_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ada_user -d ada_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - ada-network
+
+  redis:
+    image: redis:7-alpine
+    container_name: ada-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - ada-network
+
+  rabbitmq:
+    image: rabbitmq:3-management-alpine
+    container_name: ada-rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: guest
+      RABBITMQ_DEFAULT_PASS: guest
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "ping"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+    networks:
+      - ada-network
+
+  # Python AI/ML Microservices
+  event-detection:
+    build:
+      context: .
+      dockerfile: ./services/event-detection/Dockerfile
+    container_name: ada-event-detection
+    ports:
+      - "8001:8001"
+    environment:
+      - SERVICE_NAME=event-detection
+      - DATABASE_URL=postgresql://ada_user:ada_password@postgres:5432/ada_db
+      - REDIS_URL=redis://redis:6379/0
+      - RABBITMQ_URL=amqp://guest:guest@rabbitmq:5672/
+      - GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID}
+      - GOOGLE_CLIENT_SECRET=${GOOGLE_CLIENT_SECRET}
+      - MICROSOFT_CLIENT_ID=${MICROSOFT_CLIENT_ID}
+      - MICROSOFT_CLIENT_SECRET=${MICROSOFT_CLIENT_SECRET}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    networks:
+      - ada-network
+
+  nlp-extraction:
+    build:
+      context: .
+      dockerfile: ./services/nlp-extraction/Dockerfile
+    container_name: ada-nlp-extraction
+    ports:
+      - "8002:8002"
+    environment:
+      - SERVICE_NAME=nlp-extraction
+      - DATABASE_URL=postgresql://ada_user:ada_password@postgres:5432/ada_db
+      - REDIS_URL=redis://redis:6379/0
+      - GEMINI_API_KEY=${GEMINI_API_KEY}
+    depends_on:
+      - redis
+    volumes:
+      - nlp_models:/root/.cache
+    networks:
+      - ada-network
+
+  prediction:
+    build:
+      context: .
+      dockerfile: ./services/prediction/Dockerfile
+    container_name: ada-prediction
+    ports:
+      - "8003:8003"
+    environment:
+      - SERVICE_NAME=prediction
+      - DATABASE_URL=postgresql://ada_user:ada_password@postgres:5432/ada_db
+      - REDIS_URL=redis://redis:6379/0
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    volumes:
+      - lstm_models:/app/models
+    networks:
+      - ada-network
+
+  optimization:
+    build:
+      context: .
+      dockerfile: ./services/optimization/Dockerfile
+    container_name: ada-optimization
+    ports:
+      - "8004:8004"
+    environment:
+      - SERVICE_NAME=optimization
+      - REDIS_URL=redis://redis:6379/0
+    depends_on:
+      - redis
+    networks:
+      - ada-network
+
+  state-machine:
+    build:
+      context: .
+      dockerfile: ./services/state-machine/Dockerfile
+    container_name: ada-state-machine
+    ports:
+      - "8005:8005"
+    environment:
+      - SERVICE_NAME=state-machine
+      - DATABASE_URL=postgresql://ada_user:ada_password@postgres:5432/ada_db
+      - REDIS_URL=redis://redis:6379/0
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - ada-network
+
+  auth:
+    build:
+      context: .
+      dockerfile: ./services/auth/Dockerfile
+    container_name: ada-auth
+    ports:
+      - "8006:8006"
+    environment:
+      - SERVICE_NAME=auth
+      - DATABASE_URL=postgresql://ada_user:ada_password@postgres:5432/ada_db
+      - REDIS_URL=redis://redis:6379/0
+      - JWT_SECRET=${JWT_SECRET:-CHANGE_ME_IN_PRODUCTION}
+      - GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID}
+      - GOOGLE_CLIENT_SECRET=${GOOGLE_CLIENT_SECRET}
+      - MICROSOFT_CLIENT_ID=${MICROSOFT_CLIENT_ID}
+      - MICROSOFT_CLIENT_SECRET=${MICROSOFT_CLIENT_SECRET}
+      - OAUTH_REDIRECT_URI=${OAUTH_REDIRECT_URI:-http://localhost:3000/auth/callback}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - ada-network
+
+  # Node.js API Gateway (orchestrates all microservices)
+  api:
+    build: ./apps/api
+    container_name: ada-api-gateway
+    ports:
+      - "3001:3001"
+    environment:
+      - DATABASE_URL=postgresql://ada_user:ada_password@postgres:5432/ada_db
+      - REDIS_URL=redis://redis:6379
+      - EVENT_DETECTION_URL=http://event-detection:8001
+      - NLP_EXTRACTION_URL=http://nlp-extraction:8002
+      - PREDICTION_URL=http://prediction:8003
+      - OPTIMIZATION_URL=http://optimization:8004
+      - STATE_MACHINE_URL=http://state-machine:8005
+      - AUTH_URL=http://auth:8006
+      - JWT_SECRET=${JWT_SECRET:-CHANGE_ME_IN_PRODUCTION}
+    depends_on:
+      - postgres
+      - redis
+      - event-detection
+      - nlp-extraction
+      - prediction
+      - optimization
+      - state-machine
+      - auth
+    volumes:
+      - ./apps/api:/app
+      - /app/node_modules
+    networks:
+      - ada-network
+
+  # Next.js Frontend
+  web:
+    build: ./apps/web
+    container_name: ada-web
+    ports:
+      - "3000:3000"
+    environment:
+      - NEXT_PUBLIC_API_URL=http://localhost:3001
+      - NEXT_PUBLIC_WS_URL=ws://localhost:3001
+    depends_on:
+      - api
+    volumes:
+      - ./apps/web:/app
+      - /app/node_modules
+      - /app/.next
+    networks:
+      - ada-network
+
+networks:
+  ada-network:
+    driver: bridge
+
+volumes:
+  postgres_data:
+  redis_data:
+  rabbitmq_data:
+  nlp_models:
+  lstm_models:
