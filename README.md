@@ -38,8 +38,11 @@ Decouples the Core ADA Service (low-latency interactions) from the Itinerary Int
 6) Integration & Security
    
 --> OAuth 2.0 (Authorization Code Grant Flow) for all external API access — strictly read-only
+
 --> Google Calendar API and Microsoft Graph API for calendar/email ingestion
+
 --> GDPR-compliant by design: data minimization, purpose limitation, user consent
+
 --> PII handled under a Privacy-First, Least-Privilege framework
 
 
