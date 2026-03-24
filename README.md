@@ -36,6 +36,7 @@ Manages the full trip lifecycle through states: DRAFT → USER_REVIEW → CONFIR
 5) Asynchronous Message Broker
 Decouples the Core ADA Service (low-latency interactions) from the Itinerary Intelligence Microservice (heavy NLP + ML + optimization), keeping the front end responsive at all times.
 6) Integration & Security
+   
 --> OAuth 2.0 (Authorization Code Grant Flow) for all external API access — strictly read-only
 --> Google Calendar API and Microsoft Graph API for calendar/email ingestion
 --> GDPR-compliant by design: data minimization, purpose limitation, user consent
